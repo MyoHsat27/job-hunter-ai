@@ -10,6 +10,7 @@ import {
 import { UserProfile } from './user-profile.entity';
 import { Application } from '../../applications/entities/application.entity';
 import { UserCvChunk } from './user-cv-chunk.entity';
+import { ChatSession } from '../../chat/entities/chat-session.entity';
 
 @Entity()
 export class User {
@@ -36,4 +37,7 @@ export class User {
 
   @OneToMany(() => UserCvChunk, (cvChunk) => cvChunk.user)
   cvChunks?: UserCvChunk[];
+
+  @OneToMany(() => ChatSession, (session) => session.user)
+  chatSessions?: ChatSession[];
 }
