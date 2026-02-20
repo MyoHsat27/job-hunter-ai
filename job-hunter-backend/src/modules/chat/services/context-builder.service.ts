@@ -101,8 +101,8 @@ export class ContextBuilderService {
       jobCards.length > 0
         ? jobCards
             .map(
-              (job, i) =>
-                `[${i + 1}] Title: ${job.title}\n` +
+              (job) =>
+                `Title: ${job.title}\n` +
                 `    Company: ${job.company}\n` +
                 (job.location ? `    Location: ${job.location}\n` : '') +
                 (job.salary ? `    Salary: ${job.salary}\n` : '') +
@@ -110,7 +110,7 @@ export class ContextBuilderService {
                 `    Description: ${job.descriptionSnippet}`,
             )
             .join('\n\n')
-        : 'No jobs retrieved for this query.';
+        : 'NO JOBS WERE RETRIEVED. You MUST NOT suggest, list, or describe any jobs. Do NOT invent any job titles, companies, URLs, or details. Instead, let the user know that no matching jobs were found in the database and suggest they refine their search criteria.';
 
     return `You are a professional AI career advisor on the JobHunter platform. You help users find relevant jobs, compare opportunities, identify skill gaps, and develop career strategies.
 

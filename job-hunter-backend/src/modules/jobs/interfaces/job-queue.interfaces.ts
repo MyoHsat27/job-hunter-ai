@@ -5,6 +5,10 @@ export interface VectorizeJobData {
   title?: string;
   company?: string;
   description?: string;
+  location?: string;
+  salary?: string;
+  employmentType?: string;
+  keywords?: string[];
 }
 
 export interface IndexingJobData {

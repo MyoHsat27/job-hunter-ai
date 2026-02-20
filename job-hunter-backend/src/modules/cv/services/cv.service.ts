@@ -7,8 +7,7 @@ import { StructuredOutputParser } from '@langchain/core/output_parsers';
 import { ConfigService } from '@nestjs/config';
 import { z } from 'zod';
 import { encodingForModel } from 'js-tiktoken';
-// eslint-disable-next-line @typescript-eslint/no-require-imports, @typescript-eslint/no-unsafe-assignment
-const pdf = require('pdf-parse');
+import { TikaExtractionService } from './tika-extraction.service';
 import { UserProfile } from '../../users/entities/user-profile.entity';
 import { UserExperience } from '../../users/entities/user-experience.entity';
 import { UserCvChunk } from '../../users/entities/user-cv-chunk.entity';
@@ -32,15 +31,6 @@ interface Runnable {
   invoke(input: any): Promise<{ content: any }>;
 }
 
-interface PdfParseResult {
-  numpages: number;
-  numrender: number;
-  info: any;
-  metadata: any;
-  text: string;
-  version: string;
-}
-
 @Injectable()
 export class CvService {
   private readonly logger = new Logger(CvService.name);
@@ -55,23 +45,28 @@ export class CvService {
     @InjectRepository(UserCvChunk)
     private cvChunkRepository: Repository<UserCvChunk>,
     private configService: ConfigService,
+    private tikaService: TikaExtractionService,
   ) {
     const ollamaModel = this.configService.get<string>(
       'OLLAMA_MODEL',
-      'llama3.2',
+      'qwen3:4b',
     );
     const ollamaEmbeddingModel = this.configService.get<string>(
       'OLLAMA_EMBEDDING_MODEL',
-      'nomic-embed-text',
+      'bge-m3',
+    );
+    const ollamaBaseUrl = this.configService.get<string>(
+      'OLLAMA_BASE_URL',
+      'http://localhost:11434',
     );
 
     this.llm = new ChatOllama({
-      baseUrl: 'http://localhost:11434',
+      baseUrl: ollamaBaseUrl,
       model: ollamaModel,
       temperature: 0,
     });
     this.embeddings = new OllamaEmbeddings({
-      baseUrl: 'http://localhost:11434',
+      baseUrl: ollamaBaseUrl,
       model: ollamaEmbeddingModel,
     });
   }
@@ -79,8 +74,8 @@ export class CvService {
   async processCv(file: Express.Multer.File, userId: string) {
     this.logger.log(`Processing CV for user ${userId}`);
 
-    const text = await this.extractTextFromPdf(file);
-    const chunks = this.splitByTokens(text, 3000, 300);
+    const text = await this.extractTextFromFile(file);
+    const chunks = this.splitByTokens(text, 1000, 200);
 
     this.logger.log(`Split CV into ${chunks.length} chunks`);
 
@@ -104,10 +99,13 @@ export class CvService {
     return { message: 'CV processed successfully', data: mergedData };
   }
 
-  private async extractTextFromPdf(file: Express.Multer.File): Promise<string> {
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-assignment
-    const data: PdfParseResult = await pdf(file.buffer);
-    return data.text;
+  private async extractTextFromFile(
+    file: Express.Multer.File,
+  ): Promise<string> {
+    this.logger.log(
+      `Extracting text from file: ${file.originalname} (${file.mimetype})`,
+    );
+    return this.tikaService.extractText(file.buffer, file.mimetype);
   }
 
   private splitByTokens(
@@ -162,6 +160,8 @@ export class CvService {
     ${text}
     
     ${parser.getFormatInstructions()}`;
+
+    this.logger.log(`Extracted CV Chunk Prompt: ${prompt}`);
 
     try {
       const response = await (this.llm as unknown as Runnable).invoke(prompt);

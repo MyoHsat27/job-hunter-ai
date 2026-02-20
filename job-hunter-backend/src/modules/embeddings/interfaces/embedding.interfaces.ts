@@ -9,4 +9,8 @@ export interface JobEmbeddingData {
   title: string;
   company: string;
   description: string;
+  location?: string;
+  salary?: string;
+  employmentType?: string;
+  keywords?: string[];
 }

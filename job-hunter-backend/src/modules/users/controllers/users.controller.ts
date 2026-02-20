@@ -32,6 +32,7 @@ export class UsersController {
   async getMe(@Request() req: AuthenticatedRequest) {
     const user = await this.usersService.findById(req.user.userId);
     if (!user) throw new NotFoundException('User not found');
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
     const { password, ...result } = user;
     return result;
   }

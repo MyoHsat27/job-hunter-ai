@@ -48,7 +48,7 @@ export class ChatService {
         'OLLAMA_BASE_URL',
         'http://localhost:11434',
       ),
-      model: this.configService.get<string>('OLLAMA_MODEL', 'llama3.2'),
+      model: this.configService.get<string>('OLLAMA_MODEL', ''),
       temperature: 0.3,
     });
   }

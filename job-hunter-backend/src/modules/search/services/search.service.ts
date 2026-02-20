@@ -77,10 +77,21 @@ export class SearchService implements OnModuleInit {
         );
         await this.createVersionedIndex(targetIndex);
         const oldIndex = currentIndices[0];
-        await this.elasticsearchService.reindex({
-          source: { index: oldIndex },
-          dest: { index: targetIndex },
-        });
+
+        try {
+          await this.elasticsearchService.reindex({
+            source: { index: oldIndex },
+            dest: { index: targetIndex },
+          });
+          this.logger.log(`Data reindexed from ${oldIndex} to ${targetIndex}`);
+        } catch (reindexError) {
+          this.logger.warn(
+            `Reindex from ${oldIndex} to ${targetIndex} failed (likely dimension change). ` +
+              `Starting with empty index. Use force-reindex to repopulate.`,
+            reindexError,
+          );
+        }
+
         await this.elasticsearchService.indices.updateAliases({
           actions: [
             { remove: { index: oldIndex, alias: this.readAlias } },
@@ -133,7 +144,6 @@ export class SearchService implements OnModuleInit {
         return;
       }
 
-      // Fresh install
       await this.createVersionedIndex(targetIndex);
       await this.elasticsearchService.indices.updateAliases({
         actions: [
@@ -200,8 +210,6 @@ export class SearchService implements OnModuleInit {
     );
     this.logger.log(`Scheduled reindex-stale-docs job: ${STALE_CRON}`);
   }
-
-  // Indexing with dimension validation
 
   async indexJob(job: Job): Promise<void> {
     this.logger.log(`Indexing job ${job.id} to Elasticsearch`);

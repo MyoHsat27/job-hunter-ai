@@ -5,6 +5,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Job as JobEntity } from '../../jobs/entities/job.entity.js';
 import { SearchService } from '../services/search.service.js';
+import { EmbeddingsService } from '../../embeddings/embeddings.service.js';
 import { ReindexResult } from '../interfaces/search.interfaces.js';
 
 @Processor('reindex-queue')
@@ -14,6 +15,7 @@ export class ReindexProcessor extends WorkerHost {
 
   constructor(
     private readonly searchService: SearchService,
+    private readonly embeddingsService: EmbeddingsService,
     @InjectRepository(JobEntity)
     private readonly jobsRepository: Repository<JobEntity>,
   ) {
@@ -79,7 +81,19 @@ export class ReindexProcessor extends WorkerHost {
   }
 
   private async handleForceReindexAll(): Promise<void> {
-    this.logger.log('Force re-indexing all jobs...');
+    this.logger.log(
+      'Force re-indexing all jobs (clearing old embeddings and re-vectorizing)...',
+    );
+
+    // Step 1: Clear all old embeddings so they get regenerated with the current model
+    await this.jobsRepository
+      .createQueryBuilder()
+      .update(JobEntity)
+      .set({ embedding: undefined, esIndexedAt: undefined })
+      .execute();
+    this.logger.log('Cleared all old embeddings from database.');
+
+    // Step 2: Re-vectorize and re-index in batches
     let offset = 0;
     let totalProcessed = 0;
     let totalFailed = 0;
@@ -94,7 +108,7 @@ export class ReindexProcessor extends WorkerHost {
 
       if (jobs.length === 0) break;
 
-      const result = await this.reindexBatch(jobs);
+      const result = await this.revectorizeAndIndexBatch(jobs);
       totalProcessed += result.processed;
       totalFailed += result.failed;
       offset += jobs.length;
@@ -103,6 +117,55 @@ export class ReindexProcessor extends WorkerHost {
     this.logger.log(
       `Force re-index complete: ${totalProcessed} processed, ${totalFailed} failed`,
     );
+  }
+
+  /**
+   * Re-vectorize jobs (generate new embeddings) and index to Elasticsearch.
+   * Used by force-reindex to regenerate all embeddings with the current model.
+   */
+  private async revectorizeAndIndexBatch(
+    jobs: JobEntity[],
+  ): Promise<ReindexResult> {
+    let processed = 0;
+    let failed = 0;
+
+    for (const jobEntity of jobs) {
+      try {
+        // Generate new embedding with current model
+        const text = this.embeddingsService.buildJobText({
+          title: jobEntity.title,
+          company: jobEntity.company,
+          description: jobEntity.description,
+        });
+
+        const embeddingResult =
+          await this.embeddingsService.generateEmbedding(text);
+
+        if (embeddingResult) {
+          const serialized = this.embeddingsService.serializeVector(
+            embeddingResult.vector,
+          );
+          await this.jobsRepository.update(jobEntity.id, {
+            embedding: serialized,
+          });
+          jobEntity.embedding = serialized;
+        }
+
+        await this.searchService.indexJob(jobEntity);
+        await this.jobsRepository.update(jobEntity.id, {
+          esIndexedAt: new Date(),
+        });
+        processed++;
+      } catch (error) {
+        this.logger.error(
+          `Failed to re-vectorize/index job ${jobEntity.id}`,
+          error,
+        );
+        failed++;
+      }
+    }
+
+    return { processed, failed };
   }
 
   private async reindexBatch(jobs: JobEntity[]): Promise<ReindexResult> {

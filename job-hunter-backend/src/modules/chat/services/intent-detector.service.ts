@@ -152,28 +152,8 @@ export class IntentDetectorService {
   ): IntentClassification {
     const lower = message.toLowerCase().trim();
 
-    // Check conversational first (greetings, thanks)
-    if (this.matchesAny(lower, CONVERSATIONAL_PATTERNS)) {
-      return {
-        intent: UserIntent.CONVERSATIONAL,
-        requiresRetrieval: false,
-      };
-    }
-
-    // Short messages with prior assistant context are likely follow-ups
-    const hasRecentAssistantResponse = recentMessages.some(
-      (m) => m.role === 'assistant',
-    );
-    if (lower.length < 30 && hasRecentAssistantResponse) {
-      if (this.matchesAny(lower, FOLLOW_UP_PATTERNS)) {
-        return {
-          intent: UserIntent.FOLLOW_UP,
-          requiresRetrieval: false,
-        };
-      }
-    }
-
-    // Check specific intents (order matters: more specific first)
+    // Check specific intents FIRST (order matters: more specific first)
+    // This prevents generic words like "help" from short-circuiting job queries
     if (this.matchesAny(lower, JOB_COMPARISON_KEYWORDS)) {
       return {
         intent: UserIntent.JOB_COMPARISON,
@@ -206,6 +186,27 @@ export class IntentDetectorService {
       };
     }
 
+    // Only check conversational AFTER specific intents didn't match
+    if (this.matchesWholeWord(lower, CONVERSATIONAL_PATTERNS)) {
+      return {
+        intent: UserIntent.CONVERSATIONAL,
+        requiresRetrieval: false,
+      };
+    }
+
+    // Short messages with prior assistant context are likely follow-ups
+    const hasRecentAssistantResponse = recentMessages.some(
+      (m) => m.role === 'assistant',
+    );
+    if (lower.length < 30 && hasRecentAssistantResponse) {
+      if (this.matchesAny(lower, FOLLOW_UP_PATTERNS)) {
+        return {
+          intent: UserIntent.FOLLOW_UP,
+          requiresRetrieval: false,
+        };
+      }
+    }
+
     // Default: if there's enough substance, treat as job search
     if (lower.split(/\s+/).length >= 3) {
       return {
@@ -231,6 +232,17 @@ export class IntentDetectorService {
 
   private matchesAny(text: string, patterns: string[]): boolean {
     return patterns.some((pattern) => text.includes(pattern));
+  }
+
+  /** Use word-boundary matching for conversational patterns to avoid
+   *  false positives like "help" matching "help me find a job" */
+  private matchesWholeWord(text: string, patterns: string[]): boolean {
+    return patterns.some((pattern) => {
+      const regex = new RegExp(
+        `\\b${pattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`,
+      );
+      return regex.test(text);
+    });
   }
 
   private extractSearchQuery(text: string): string {

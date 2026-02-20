@@ -23,6 +23,7 @@
     "@bull-board/express": "^6.18.2",
     "@bull-board/nestjs": "^6.18.2",
     "@elastic/elasticsearch": "^8.17.0",
+    "@huggingface/transformers": "^3.8.1",
     "@langchain/community": "^1.1.16",
     "@langchain/core": "^1.1.26",
     "@langchain/ollama": "^1.2.3",

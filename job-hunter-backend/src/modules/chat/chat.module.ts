@@ -6,6 +6,7 @@ import { ChatController } from './controllers/chat.controller.js';
 import { ChatService } from './services/chat.service.js';
 import { ContextBuilderService } from './services/context-builder.service.js';
 import { RerankerService } from './services/reranker.service.js';
+import { CrossEncoderRerankerService } from './services/cross-encoder-reranker.service.js';
 import { IntentDetectorService } from './services/intent-detector.service.js';
 import { SearchModule } from '../search/search.module.js';
 import { EmbeddingsModule } from '../embeddings/embeddings.module.js';
@@ -30,6 +31,7 @@ import { Job } from '../jobs/entities/job.entity.js';
     ChatService,
     ContextBuilderService,
     RerankerService,
+    CrossEncoderRerankerService,
     IntentDetectorService,
   ],
 })
