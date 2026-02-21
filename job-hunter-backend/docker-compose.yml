@@ -49,10 +49,13 @@ services:
       - ollama_data:/root/.ollama
 
   tika:
-    image: apache/tika:latest
+    build:
+      context: ./docker
+      dockerfile: Dockerfile.tikka
     container_name: job_hunter_tika
     ports:
       - '9998:9998'
+    user: root
 
   open-webui:
     image: ghcr.io/open-webui/open-webui:main
